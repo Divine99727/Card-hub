@@ -1,5 +1,8 @@
 import React, { useState } from "react";
 
+const ADMIN_KEY = "ch99727";
+const ADMIN_PIN = "4829";
+
 const RATES = [
   { id: "apple", name: "Apple / iTunes", rate: 1180, color: "#14532d" },
   { id: "amazon", name: "Amazon", rate: 1090, color: "#166534" },
@@ -33,9 +36,17 @@ const INITIAL_TRADES = [
 ];
 
 export default function App() {
+  const showAdminEntry =
+    typeof window !== "undefined" &&
+    new URLSearchParams(window.location.search).get("admin") === ADMIN_KEY;
+
   const [tab, setTab] = useState("trade"); // trade | wallet | admin
   const [trades, setTrades] = useState(INITIAL_TRADES);
   const [balance, setBalance] = useState(118000);
+
+  // Admin gate state
+  const [pinInput, setPinInput] = useState("");
+  const [adminUnlocked, setAdminUnlocked] = useState(false);
 
   // Trade form state
   const [selectedCard, setSelectedCard] = useState(RATES[0].id);
@@ -77,7 +88,18 @@ export default function App() {
     };
     setTrades([newTrade, ...trades]);
     setCardCode("");
-    setNotice(`Trade ${newTrade.id} submitted for admin verification.`);
+    setNotice(`Trade ${newTrade.id} submitted for verification.`);
+  };
+
+  const handleUnlockAdmin = (e) => {
+    e.preventDefault();
+    if (pinInput.trim() === ADMIN_PIN) {
+      setAdminUnlocked(true);
+      setPinInput("");
+      setNotice("Admin controls unlocked.");
+    } else {
+      setNotice("Invalid admin PIN.");
+    }
   };
 
   const handleAdminAction = (id, nextStatus) => {
@@ -126,7 +148,12 @@ export default function App() {
         </header>
 
         {/* Navigation Tabs */}
-        <nav style={styles.tabs}>
+        <nav
+          style={{
+            ...styles.tabs,
+            gridTemplateColumns: showAdminEntry ? "1fr 1fr 1fr" : "1fr 1fr",
+          }}
+        >
           <button
             onClick={() => {
               setTab("trade");
@@ -145,15 +172,17 @@ export default function App() {
           >
             Wallet
           </button>
-          <button
-            onClick={() => {
-              setTab("admin");
-              setNotice("");
-            }}
-            style={tab === "admin" ? styles.tabActive : styles.tab}
-          >
-            Admin {pendingCount > 0 ? `(${pendingCount})` : ""}
-          </button>
+          {showAdminEntry && (
+            <button
+              onClick={() => {
+                setTab("admin");
+                setNotice("");
+              }}
+              style={tab === "admin" ? styles.tabActive : styles.tab}
+            >
+              Admin {pendingCount > 0 ? `(${pendingCount})` : ""}
+            </button>
+          )}
         </nav>
 
         {notice && <div style={styles.notice}>{notice}</div>}
@@ -287,52 +316,71 @@ export default function App() {
           </div>
         )}
 
-        {/* ADMIN TAB */}
-        {tab === "admin" && (
+        {/* ADMIN TAB (only reachable with ?admin=ch99727) */}
+        {tab === "admin" && showAdminEntry && (
           <div style={styles.card}>
             <h2 style={styles.cardTitle}>Admin Verification</h2>
-            <p style={{ color: "#4b5563", fontSize: 13, marginTop: -8 }}>
-              Approve trades to credit the user wallet, or reject invalid codes.
-            </p>
-            <div style={styles.list}>
-              {trades.map((t) => (
-                <div key={t.id} style={styles.adminRow}>
-                  <div style={{ marginBottom: 8 }}>
-                    <div
-                      style={{
-                        display: "flex",
-                        justifyContent: "space-between",
-                      }}
-                    >
-                      <strong>
-                        {t.id} — {t.card} (${t.amount})
-                      </strong>
-                      <span style={badgeStyle(t.status)}>{t.status}</span>
+            {!adminUnlocked ? (
+              <form onSubmit={handleUnlockAdmin} style={styles.form}>
+                <label style={styles.label}>Enter Admin PIN</label>
+                <input
+                  type="password"
+                  inputMode="numeric"
+                  value={pinInput}
+                  onChange={(e) => setPinInput(e.target.value)}
+                  placeholder="4-digit PIN"
+                  style={styles.input}
+                />
+                <button type="submit" style={styles.primaryBtn}>
+                  Unlock Admin
+                </button>
+              </form>
+            ) : (
+              <>
+                <p style={{ color: "#4b5563", fontSize: 13, marginTop: -8 }}>
+                  Approve trades to credit the user wallet, or reject invalid codes.
+                </p>
+                <div style={styles.list}>
+                  {trades.map((t) => (
+                    <div key={t.id} style={styles.adminRow}>
+                      <div style={{ marginBottom: 8 }}>
+                        <div
+                          style={{
+                            display: "flex",
+                            justifyContent: "space-between",
+                          }}
+                        >
+                          <strong>
+                            {t.id} — {t.card} (${t.amount})
+                          </strong>
+                          <span style={badgeStyle(t.status)}>{t.status}</span>
+                        </div>
+                        <div style={styles.meta}>
+                          Code: <code>{t.code}</code> • Payout:{" "}
+                          <strong>{formatNaira(t.payout)}</strong>
+                        </div>
+                      </div>
+                      {t.status === "Pending" && (
+                        <div style={{ display: "flex", gap: 8 }}>
+                          <button
+                            onClick={() => handleAdminAction(t.id, "Approved")}
+                            style={styles.approveBtn}
+                          >
+                            Approve & Credit
+                          </button>
+                          <button
+                            onClick={() => handleAdminAction(t.id, "Rejected")}
+                            style={styles.rejectBtn}
+                          >
+                            Reject
+                          </button>
+                        </div>
+                      )}
                     </div>
-                    <div style={styles.meta}>
-                      Code: <code>{t.code}</code> • Payout:{" "}
-                      <strong>{formatNaira(t.payout)}</strong>
-                    </div>
-                  </div>
-                  {t.status === "Pending" && (
-                    <div style={{ display: "flex", gap: 8 }}>
-                      <button
-                        onClick={() => handleAdminAction(t.id, "Approved")}
-                        style={styles.approveBtn}
-                      >
-                        Approve & Credit
-                      </button>
-                      <button
-                        onClick={() => handleAdminAction(t.id, "Rejected")}
-                        style={styles.rejectBtn}
-                      >
-                        Reject
-                      </button>
-                    </div>
-                  )}
+                  ))}
                 </div>
-              ))}
-            </div>
+              </>
+            )}
           </div>
         )}
       </div>
@@ -412,7 +460,6 @@ const styles = {
   },
   tabs: {
     display: "grid",
-    gridTemplateColumns: "1fr 1fr 1fr",
     gap: 8,
     marginBottom: 14,
   },
